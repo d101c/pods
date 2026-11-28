@@ -64,9 +64,9 @@ class PodsStatusDot extends Gtk.DrawingArea {
 
 export const SpatialPage = GObject.registerClass(
 class PodsSpatialPage extends Adw.PreferencesPage {
-    // banner: the "engine not installed" banner of this page; placeholder:
-    // the group shown instead of the settings without engine or AirPods.
-    constructor(window, engine, banner, placeholder) {
+    // placeholder: the group shown instead of the settings without engine or
+    // AirPods.
+    constructor(window, engine, placeholder) {
         super({
             title: _('Spatial Audio'),
             icon_name: 'pods-spatial-fixed-symbolic',
@@ -84,7 +84,6 @@ class PodsSpatialPage extends Adw.PreferencesPage {
         this._recenteredId = 0;
         this._sound = null;
 
-        this.add(banner);
         this._placeholder = placeholder;
         this.add(placeholder);
         this._buildView();

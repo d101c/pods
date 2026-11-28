@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """A stand-in for the systemd user manager on the test's private session bus:
-org.freedesktop.systemd1, with the few Manager methods the extension's engine
-installer calls (Reload, StartUnit, RestartUnit, StopUnit).
+org.freedesktop.systemd1, with the few Manager methods the engine's installer
+(engine/scripts/install.js) calls (Reload, StartUnit, RestartUnit, StopUnit).
 
 Units are read from $XDG_CONFIG_HOME/systemd/user at Reload only, as systemd
 does after a daemon-reload: a unit written without Reload is unknown. StartUnit

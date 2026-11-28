@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Prints an engine-release.json for one archive of the headless test:
+"""Prints the release of one archive of the headless test, as install.js
+takes it with --release:
 
-    release-json.py ARCHIVE URL > engine-release.json
+    release-json.py ARCHIVE URL > release.json
 
 version 9.9.9, this machine's architecture, the archive's size and SHA-256.
 """

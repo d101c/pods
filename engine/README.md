@@ -42,9 +42,13 @@ sensor frames of a real AirPods Pro (1st generation)
 ```sh
 scripts/install-local.sh              # build, install, reload systemd
 scripts/install-local.sh --uninstall
+gjs -m scripts/install.js             # no build: the published release, checked, then started
+gjs -m scripts/install.js --uninstall
 ```
 
-This copies `podsd` and `podsctl` to `~/.local/lib/pods`, the unit
+`install.js` is the command the extension shows while the engine is missing. It carries
+the URL, size and SHA-256 of the release it installs (`RELEASE`, whose entries
+`scripts/make-release.sh` prints). Both ways use the same places. This copies `podsd` and `podsctl` to `~/.local/lib/pods`, the unit
 `pods-engine.service` (Type=dbus, hardened) to `~/.config/systemd/user` and
 the D-Bus activation file to `~/.local/share/dbus-1/services`. The engine
 starts on the first call to `io.github.d101c.Pods`. Logs:

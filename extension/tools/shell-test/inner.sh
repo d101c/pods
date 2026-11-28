@@ -120,16 +120,26 @@ expect "the extension is enabled" "$STATE" "ACTIVE"
 echo "# No engine"
 expect "no engine: no tile" "$(field s01 "[d['found'], d['visible']]")" '[true, false]'
 expect "no engine: nothing added to the top bar" "$(field s01 "d['panelIcons']")" "$ICONS"
-expect "no engine: one notification offers to install it" \
+expect "no engine: one notification says so" \
     "$(field s01 "[[n['title'], n['actions']] for n in d['notifications'] if n['source'] == 'AirPods']")" \
-    '[["Install the AirPods engine", ["Install…"]]]'
-shot 20-notification-install
+    '[["The AirPods engine is not installed", ["AirPods Settings"]]]'
+shot 20-notification-no-engine
+
+probe notifaction "AirPods Settings"
+until_true 15 A11Y has label "The AirPods Engine Is Not Installed"
+expect "AirPods Settings open, notification gone" \
+    "$(field i01 "[len(d['windows']), [n for n in d['notifications'] if n['source'] == 'AirPods']]")" '[1, []]'
+expect "no engine: the settings say why and how" "$(A11Y label "Pods talks")" \
+    '"Pods talks to your AirPods through the pods engine, a small background service that is not part of this extension. To install it in your home folder, without an administrator password, run this command in a terminal:"'
+expect "no engine: the command to run, as text" "$(A11Y label "curl ")" \
+    '"curl -fsSL https://github.com/d101c/pods/raw/main/engine/scripts/install.js -o /tmp/pods-install.js && gjs -m /tmp/pods-install.js"'
+shot 21-prefs-no-engine
 
 # ---------------------------------------------------------------------------
-echo "# Engine install"
+echo "# Engine install (engine/scripts/install.js)"
 # A release of our own: podsd is the fake engine, the unit and the D-Bus file
 # are the engine's, and a megabyte and a half of padding gives the download
-# some length. Served slowly on 127.0.0.1; a stand-in systemd starts it.
+# some length. Served on 127.0.0.1; a stand-in systemd starts it.
 REL="$RT/release"; NAME="pods-engine-9.9.9-$(uname -m)"
 mkdir -p "$REL/$NAME"
 printf '#!/bin/sh\nexec python3 %s idle >> %s 2>&1\n' "$EXT/tools/fake-engine.py" "$OUT/engine.log" > "$REL/$NAME/podsd"
@@ -137,45 +147,30 @@ chmod 755 "$REL/$NAME/podsd"
 cp "$EXT/../engine/data/pods-engine.service" "$EXT/../engine/data/io.github.d101c.Pods.service" "$REL/$NAME/"
 head -c 1500000 /dev/urandom > "$REL/$NAME/padding"
 tar -C "$REL" -czf "$REL/$NAME.tar.gz" "$NAME"
-python3 "$S/serve.py" "$REL" "$RT/port" 400000 > "$OUT/http.log" 2>&1 &
+python3 "$S/serve.py" "$REL" "$RT/port" > "$OUT/http.log" 2>&1 &
 HTTP=$!
 python3 "$S/fake-systemd.py" > "$OUT/systemd.log" 2>&1 &
 SYSTEMD=$!
 for _ in $(seq 50); do [ -s "$RT/port" ] && grep -q READY "$OUT/systemd.log" && break; sleep 0.1; done
-# The extension under test points at that release instead of GitHub's.
-python3 "$S/release-json.py" "$REL/$NAME.tar.gz" "http://127.0.0.1:$(cat "$RT/port")/$NAME.tar.gz" \
-    > "$XDG_DATA_HOME/gnome-shell/extensions/$UUID/engine-release.json"
+# The installer is pointed at that release instead of GitHub's.
+python3 "$S/release-json.py" "$REL/$NAME.tar.gz" "http://127.0.0.1:$(cat "$RT/port")/$NAME.tar.gz" > "$RT/release.json"
+install_engine() { gjs -m "$EXT/../engine/scripts/install.js" "$@" > "$OUT/install.log" 2>&1; echo $?; }
 LIB="$HOME/.local/lib/pods"; UNIT="$XDG_CONFIG_HOME/systemd/user/pods-engine.service"
 BUSFILE="$XDG_DATA_HOME/dbus-1/services/io.github.d101c.Pods.service"
 
-probe notifaction "Install…"
-until_true 15 A11Y has button "Install Engine"
-expect "Install…: AirPods Settings open, notification gone" \
-    "$(field i01 "[len(d['windows']), [n for n in d['notifications'] if n['source'] == 'AirPods']]")" '[1, []]'
-expect "install offered: banner with Install Engine" \
-    "$(A11Y label "The AirPods engine") $(A11Y has button "Install Engine")" '"The AirPods engine is not installed" true'
-expect "install offered: what, how big, from where" "$(A11Y label "Pods talks")" \
-    '"Pods talks to your AirPods through the pods engine, a small background service. Install Engine downloads version 9.9.9 (1.5 MB) from 127.0.0.1, checks it against the fingerprint this extension carries, and installs it in your home folder. No administrator password is needed."'
-expect "nothing downloaded before the click" "$(grep -c GET "$OUT/http.log")" 0
-shot 21-prefs-install
-
+expect "the extension asked for nothing" "$(grep -c GET "$OUT/http.log")" 0
 touch "$REL/tamper"
-A11Y click button "Install Engine"
-until_true 20 A11Y has button "Try Again"
-expect "corrupt download: refused, and said so" "$(A11Y label "Could not install")" \
-    '"Could not install the AirPods engine: the download does not match the engine this extension expects"'
+expect "corrupt download: refused" "$(install_engine --release "$RT/release.json")" 1
+expect "corrupt download: said so" "$(tail -1 "$OUT/install.log" | sed 's/SHA-256 [0-9a-f]*$/SHA-256 N/')" \
+    'pods: The download does not match: SHA-256 N'
 expect "corrupt download: nothing installed, systemd not asked" \
     "$(ls -A "$LIB" "$UNIT" "$BUSFILE" 2>/dev/null | wc -l) $(grep -cE '^SYSTEMD (Reload|StartUnit|RestartUnit|StopUnit)' "$OUT/systemd.log")" '0 0'
 expect "corrupt download: nothing left in the cache" "$(ls -A "$XDG_CACHE_HOME/pods" | wc -l)" 0
-shot 22-prefs-install-failed
 rm "$REL/tamper"
 
-A11Y click button "Try Again"
-sleep 2
-expect "downloading: progress in the banner" "$(A11Y label "Downloading" | sed 's/[0-9]*%/N%/')" \
-    '"Downloading the AirPods engine… N%"'
-shot 23-prefs-installing
-until_true 20 owned io.github.d101c.Pods
+expect "install: done" "$(install_engine --release "$RT/release.json")" 0
+expect "install: each step said" "$(tr '\n' '|' < "$OUT/install.log")" \
+    "Downloading the pods engine 9.9.9 ($(uname -m)) from 127.0.0.1…|Checking the download…|Installing in $LIB…|Starting the engine…|The pods engine 9.9.9 is installed and running.|"
 expect "installed: the engine runs" "$(owned io.github.d101c.Pods)" true
 expect "installed: podsd in ~/.local/lib/pods, executable" \
     "$(stat -c '%a' "$LIB/podsd") $(cmp -s "$LIB/podsd" "$REL/$NAME/podsd" && echo same)" '755 same'
@@ -187,28 +182,25 @@ expect "installed: systemd reloaded first, then started the unit" \
     'Reload,RestartUnit pods-engine.service replace,'
 expect "installed: the bus can start it from now on" "$(activatable)" 1
 expect "installed: download cleaned up" "$(ls -A "$XDG_CACHE_HOME/pods" | wc -l)" 0
-until_true 10 A11Y has button "Uninstall Engine…"
-expect "installed: banner gone, the engine in the settings" \
-    "$(A11Y has button "Install Engine") $(A11Y label "Version")" 'false "Version 0.0.0-fake · Running · ~/.local/lib/pods"'
-expect "installed: no AirPods yet" "$(A11Y label "No AirPods")" '"No AirPods Connected"'
+until_true 10 A11Y has label "No AirPods Connected"
+expect "installed: the open settings follow, the engine in them" \
+    "$(A11Y has label "The AirPods Engine Is Not Installed") $(A11Y label "Version")" 'false "Version 0.0.0-fake · Running"'
 expect "installed: still no tile, no notification" \
     "$(field i02 "[d['visible'], [n for n in d['notifications'] if n['source'] == 'AirPods']]")" '[false, []]'
-shot 24-prefs-installed
+shot 22-prefs-engine
 
 mkdir -p "$XDG_CONFIG_HOME/pods"; echo "low_battery_alerts = true" > "$XDG_CONFIG_HOME/pods/config.toml"
-A11Y click button "Uninstall Engine…"
-until_true 10 A11Y has button "Uninstall"
-shot 25-prefs-uninstall
-A11Y click button "Uninstall"
-until_true 15 A11Y has button "Install Engine"
+expect "uninstall: done" "$(install_engine --uninstall)" 0
+expect "uninstall: said" "$(cat "$OUT/install.log")" 'The pods engine is removed. Its settings stay in ~/.config/pods.'
 expect "uninstalled: engine stopped through systemd" \
     "$(owned io.github.d101c.Pods) $(grep -c '^SYSTEMD StopUnit pods-engine.service' "$OUT/systemd.log")" 'false 1'
 expect "uninstalled: its files gone, settings kept" \
     "$(ls -A "$LIB" "$UNIT" "$BUSFILE" 2>/dev/null | wc -l) $(ls "$XDG_CONFIG_HOME/pods")" '0 config.toml'
 expect "uninstalled: the bus cannot start it any more" "$(activatable)" 0
-expect "uninstalled: Install Engine offered again, no new notification" \
-    "$(A11Y label "The AirPods engine") $(field i03 "[n for n in d['notifications'] if n['source'] == 'AirPods']")" \
-    '"The AirPods engine is not installed" []'
+until_true 10 A11Y has label "The AirPods Engine Is Not Installed"
+expect "uninstalled: the settings show the command again, no new notification" \
+    "$(A11Y has label "curl -fsSL https://github.com/d101c/pods/raw/main/engine/scripts/install.js -o /tmp/pods-install.js && gjs -m /tmp/pods-install.js") $(field i03 "[n for n in d['notifications'] if n['source'] == 'AirPods']")" \
+    'true []'
 probe closewindows; sleep 1
 kill "$HTTP" "$SYSTEMD" 2>/dev/null; wait "$HTTP" "$SYSTEMD" 2>/dev/null
 
@@ -630,13 +622,12 @@ expect "disabled: a signal of the engine changes nothing" "$(field s26 "[d['foun
 stop_engine
 kill "$SH"; wait "$SH" 2>/dev/null
 # The warnings the run provokes on purpose: the failed Connect(), spatial
-# audio on an engine before M3 (Shell), the corrupt download (settings).
+# audio on an engine before M3 (Shell).
 grep -n -E "pods@d101c|pods:|JS ERROR|JS WARNING|Gjs-CRITICAL|Gjs-WARNING" "$OUT/shell.log" \
     | grep -v -e "pods: Connect failed: Page timeout$" \
         -e "pods: SetSpatialMode failed: SetSpatialMode comes after M2$" > "$OUT/extension-log.txt"
 grep -n -E "JS ERROR|JS WARNING|Gjs-CRITICAL|Gjs-WARNING|pods@d101c|pods:" "$OUT/session.log" \
-    | grep -v -e "Activating service" -e "Falling back to slow path" \
-        -e "pods: engine install failed: The download does not match: SHA-256 [0-9a-f]*$" >> "$OUT/extension-log.txt"
+    | grep -v -e "Activating service" -e "Falling back to slow path" >> "$OUT/extension-log.txt"
 if [ -s "$OUT/extension-log.txt" ]; then
     echo "FAIL the logs mention the extension or a JS error:"; cat "$OUT/extension-log.txt"; failed=1
 else

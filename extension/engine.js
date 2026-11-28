@@ -12,7 +12,8 @@
 //
 // When the name has no owner, the bus is asked once whether it could start
 // the engine: if not, the engine is missing (not installed) and the caller
-// may offer to install it.
+// may say how to install it (ENGINE_INSTALL_COMMAND). The engine is installed
+// and started outside the extension, which only ever talks to it over D-Bus.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -23,6 +24,11 @@ export const BUS_NAME = 'io.github.d101c.Pods';
 export const MANAGER_PATH = '/io/github/d101c/Pods';
 export const MANAGER_IFACE = 'io.github.d101c.Pods1.Manager';
 export const DEVICE_IFACE = 'io.github.d101c.Pods1.Device';
+
+// What installs the engine, shown as text for the user to run in a terminal:
+// engine/scripts/install.js of the project, fetched then run with gjs.
+export const ENGINE_INSTALL_COMMAND =
+    'curl -fsSL https://github.com/d101c/pods/raw/main/engine/scripts/install.js -o /tmp/pods-install.js && gjs -m /tmp/pods-install.js';
 
 // Activation is left to the name watcher; signals are subscribed one by one.
 const PROXY_FLAGS = Gio.DBusProxyFlags.DO_NOT_AUTO_START |
@@ -123,13 +129,6 @@ export class Engine {
 
     get version() {
         return this._manager?.EngineVersion ?? '';
-    }
-
-    // Asks the bus again whether it can start the engine (after the engine
-    // was installed or removed).
-    recheck() {
-        if (this._watchId && !this._manager)
-            this._checkActivatable();
     }
 
     // A plain snapshot of the active device, or null when there is none.

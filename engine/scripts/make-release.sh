@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Builds the release archive of the engine for one architecture, the one the
-# extension's "Install Engine" downloads, and its SHA-256. Publishes nothing.
+# Builds the release archive of the engine for one architecture, the one
+# install.js downloads, and its SHA-256. Publishes nothing.
 #
 #   scripts/make-release.sh                     this machine's architecture
 #   scripts/make-release.sh --arch aarch64      cross-build (needs the Rust
@@ -15,7 +15,7 @@
 #                                                 io.github.d101c.Pods.service,
 #                                                 COPYING, NOTICE, README.md
 #   pods-engine-<version>-<arch>.tar.gz.sha256  as sha256sum writes it
-# and prints the entry of extension/engine-release.json for this archive.
+# and prints the entry of RELEASE in install.js for this archive.
 #
 # The archive is reproducible: same sources and toolchain, same bytes (sorted
 # names, owner 0, timestamps from the last commit, gzip without a name).
@@ -75,10 +75,10 @@ echo "$out/$name.tar.gz"
 echo "$out/$name.tar.gz.sha256"
 cat <<EOF
 
-extension/engine-release.json, "version": "$version", "assets":
-    "$arch": {
-      "url": "https://github.com/d101c/pods/releases/download/engine-$version/$name.tar.gz",
-      "size": $size,
-      "sha256": "$sha"
-    }
+engine/scripts/install.js, RELEASE, version: '$version', assets:
+        $arch: {
+            url: 'https://github.com/d101c/pods/releases/download/engine-$version/$name.tar.gz',
+            size: $size,
+            sha256: '$sha',
+        },
 EOF

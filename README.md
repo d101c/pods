@@ -35,13 +35,21 @@ Nothing is added to the top bar. Without connected AirPods, Pods shows nothing.
 
 1. Install the extension from [extensions.gnome.org](https://extensions.gnome.org/extension/11867/pods/)
    (in review). It needs GNOME Shell 51.
-2. Pods needs its engine, a small background service (`podsd`). When it is missing,
-   *AirPods Settings* offers an **Install Engine** button. It downloads the engine from
-   this repository's releases, checks it against the SHA-256 fingerprint the extension
-   carries, and installs it in `~/.local/lib/pods` with a systemd user service. You
-   don't need an administrator password, and **Uninstall Engine** removes it.
+2. Pods needs its engine, a small background service (`podsd`) that is not part of the
+   extension. Install it with this command, which *AirPods Settings* also shows while
+   the engine is missing:
 
-To build the engine yourself instead, see [engine/README.md](engine/README.md).
+   ```sh
+   curl -fsSL https://github.com/d101c/pods/raw/main/engine/scripts/install.js -o /tmp/pods-install.js && gjs -m /tmp/pods-install.js
+   ```
+
+   [The script](engine/scripts/install.js) downloads the engine from this repository's
+   releases, checks it against the SHA-256 fingerprint it carries, installs it in
+   `~/.local/lib/pods` with a systemd user service and starts it. You don't need an
+   administrator password. The extension finds the engine by itself once it runs.
+
+To remove the engine, run the same script with `--uninstall`. To build it
+yourself instead, see [engine/README.md](engine/README.md).
 
 ## Models
 

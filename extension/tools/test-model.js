@@ -3,13 +3,13 @@
 // release the installer takes; the test sound.
 //
 //     gjs -m extension/tools/test-model.js
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {EngineInstaller, machine, readRelease, releaseAsset} from '../installer.js';
+import {EngineInstaller, machine, releaseAsset, RELEASE} from '../../engine/scripts/install.js';
+import {ENGINE_INSTALL_COMMAND} from '../engine.js';
 import {chimeSamples} from '../testSound.js';
 import {
-    batteryItems, batterySummary, cardBatteries, cardStatus, caseLight, formatSize, liveStatus,
+    batteryItems, batterySummary, cardBatteries, cardStatus, caseLight, liveStatus,
     lowBatteryTexts, noiseLabel, osdLabel, shortModelName, snapshotBattery, spatialHelp, spatialHint,
     spatialIconName, spatialLabel, spatialModes, speakerAngles, statusLine, tileSubtitle, yawText,
 } from '../model.js';
@@ -146,7 +146,6 @@ expect('live: no sensors', live({headTracking: 'unavailable'}).text, 'Not tracki
 expect('speakers: stay with the screen when tracked', speakerAngles('head', 40).map(s => s.angle), [-30, 30]);
 expect('speakers: turn with the head when fixed', speakerAngles('fixed', 40).map(s => s.angle), [10, 70]);
 expect('speakers: none in Off', speakerAngles('off', 0), []);
-expect('sizes', [formatSize(2_345_678), formatSize(812_300), formatSize(12)], ['2.3 MB', '812 kB', '1 kB']);
 
 // The engine release the installer picks, and the test sound.
 const sha = 'ab'.repeat(32);
@@ -162,14 +161,18 @@ expect('release: the archive of the architecture', releaseAsset(release, 'x86_64
     {version: '0.1.0', arch: 'x86_64', url: 'https://example.org/x.tar.gz', size: 10, sha256: sha});
 expect('release: none without a SHA-256 (not published yet)', releaseAsset(release, 'aarch64'), null);
 expect('release: none for another architecture', releaseAsset(release, 'riscv64'), null);
-const shipped = releaseAsset(readRelease(Gio.File.new_for_path(GLib.build_filenamev([GLib.path_get_dirname(
-    GLib.filename_from_uri(import.meta.url)[0]), '..']))), 'x86_64');
-expect('release: the one shipped is complete for x86_64',
-    [/^[0-9a-f]{64}$/.test(shipped?.sha256 ?? ''), shipped?.size > 0,
-        shipped?.url?.startsWith('https://github.com/d101c/pods/releases/download/engine-')], [true, true, true]);
+const published = releaseAsset(RELEASE, 'x86_64');
+expect('release: the published one is complete for x86_64',
+    [/^[0-9a-f]{64}$/.test(published?.sha256 ?? ''), published?.size > 0,
+        published?.url?.startsWith('https://github.com/d101c/pods/releases/download/engine-')], [true, true, true]);
 const refusal = await new EngineInstaller({...releaseAsset(release, 'x86_64'), url: 'http://example.org/x.tar.gz'})
     .install().then(() => null, e => [e.code, e.message]);
 expect('install: plain HTTP only to this computer', refusal, ['download', 'Not a secure address: http://example.org/x.tar.gz']);
+
+const [, script] = ENGINE_INSTALL_COMMAND.match(/github\.com\/d101c\/pods\/raw\/main\/(\S+)/) ?? [];
+const repo = GLib.build_filenamev([GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]), '..', '..']);
+expect('install: the command shown fetches the script of this repository',
+    script && GLib.file_test(GLib.build_filenamev([repo, script]), GLib.FileTest.IS_REGULAR), true);
 
 const samples = chimeSamples(8000);
 const half = samples.length / 2;

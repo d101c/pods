@@ -41,7 +41,7 @@ export default class PodsExtension extends Extension {
     }
 
     // One notification, the first time the engine turns out not to be
-    // installed; the settings window keeps offering it afterwards.
+    // installed; the settings window keeps saying how to install it.
     _syncInstallOffer() {
         if (this._engine.present) {
             this._notifier.withdrawInstall();
