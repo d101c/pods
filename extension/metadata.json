@@ -8,5 +8,5 @@
   "url": "https://github.com/d101c/pods",
   "gettext-domain": "pods",
   "settings-schema": "org.gnome.shell.extensions.pods",
-  "version-name": "0.1"
+  "version-name": "0.2"
 }
