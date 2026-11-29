@@ -2,7 +2,7 @@
 // The extension's notifications, from one "AirPods" source:
 // - low battery: the engine sends LowBattery once per threshold (10 %, then
 //   5 %); a newer one for the same part replaces the older;
-// - "Install the AirPods engine", once, when the engine is not installed.
+// - "The AirPods engine is not installed", once, when it is not.
 
 import Gio from 'gi://Gio';
 
@@ -22,21 +22,21 @@ export class Notifier {
         this._install = null;
     }
 
-    // The engine is missing. A click (or Install…) opens the settings, where
-    // Install Engine does the rest; nothing is downloaded from here.
+    // The engine is missing. A click (or AirPods Settings) opens the settings,
+    // which show the command that installs it.
     offerInstall(openSettings) {
         if (this._install)
             return;
         const source = this._ensureSource();
         const notification = new MessageTray.Notification({
             source,
-            title: _('Install the AirPods engine'),
-            body: _('Pods needs its engine, a small background service, to talk to your AirPods. Install it from AirPods Settings in one click, without an administrator password.'),
+            title: _('The AirPods engine is not installed'),
+            body: _('Pods needs its engine, a small background service, to talk to your AirPods. AirPods Settings shows how to install it.'),
             gicon: this._sourceIcon,
             urgency: MessageTray.Urgency.NORMAL,
             resident: false,
         });
-        notification.addAction(_('Install…'), () => openSettings());
+        notification.addAction(_('AirPods Settings'), () => openSettings());
         notification.connect('activated', () => openSettings());
         notification.connect('destroy', () => {
             if (this._install === notification)

@@ -332,11 +332,3 @@ export function speakerAngles(mode, angle) {
     const turn = mode === 'head' ? 0 : angle;
     return [{name: _('Left'), angle: -30 + turn}, {name: _('Right'), angle: 30 + turn}];
 }
-
-// The engine install -------------------------------------------------------------
-
-export function formatSize(bytes) {
-    if (bytes >= 1e6)
-        return fmt(_('%s MB'), (bytes / 1e6).toFixed(1));
-    return fmt(_('%s kB'), Math.max(1, Math.round(bytes / 1e3)));
-}

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Serves the files of one directory on 127.0.0.1, slowly, for the engine
-install of the headless test: the extension downloads its "release" from here.
+"""Serves the files of one directory on 127.0.0.1, for the engine install of
+the headless test: install.js downloads its "release" from here.
 
-    serve.py DIR PORTFILE [BYTES_PER_SECOND]
+    serve.py DIR PORTFILE
 
 Writes the port it listens on to PORTFILE. While DIR/tamper exists, the last
 byte of every file is changed on the way (a corrupt download). Every request
@@ -12,11 +12,8 @@ is printed as "GET <path> <status>".
 import http.server
 import pathlib
 import sys
-import time
 
 ROOT = pathlib.Path(sys.argv[1])
-RATE = int(sys.argv[3]) if len(sys.argv) > 3 else 0
-CHUNK = 16 * 1024
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -33,10 +30,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/gzip')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
-        for i in range(0, len(data), CHUNK):
-            self.wfile.write(data[i:i + CHUNK])
-            if RATE:
-                time.sleep(CHUNK / RATE)
+        self.wfile.write(data)
         print('GET', self.path, 200, flush=True)
 
     def log_message(self, *_):

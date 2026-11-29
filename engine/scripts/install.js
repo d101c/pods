@@ -1,30 +1,46 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Installs the pods engine for the current user, from the settings window,
-// when the user clicks Install Engine; removes it on Uninstall Engine. Nothing
-// happens without that click, nothing needs an administrator password, and no
-// program is run: files are downloaded with libsoup, checked, unpacked with
-// libgnome-autoar, and the engine is started by asking systemd over D-Bus.
+// Installs the pods engine for the current user from its published release,
+// without an administrator password:
+//
+//   gjs -m install.js                  install, or update, and start the engine
+//   gjs -m install.js --uninstall      stop it and remove it
+//   gjs -m install.js --release FILE   another release than RELEASE below
+//                                      (a JSON file of the same shape)
 //
 //   1. download the release archive for this machine (x86_64 or aarch64),
-//      whose URL, size and SHA-256 come with the extension (engine-release.json);
+//      whose URL, size and SHA-256 are in RELEASE;
 //   2. check its SHA-256 against that value, and stop at the first difference;
-//   3. unpack it in ~/.cache/pods;
+//   3. unpack it with tar in ~/.cache/pods;
 //   4. copy podsd (and podsctl) to ~/.local/lib/pods, the systemd user unit to
 //      ~/.config/systemd/user and the D-Bus activation file to
 //      ~/.local/share/dbus-1/services;
-//   5. systemd daemon-reload, the bus's ReloadConfig, then StartUnit.
+//   5. systemd daemon-reload, the bus's ReloadConfig, then RestartUnit.
 //
-// The same paths as engine/scripts/install-local.sh: either removes what the
-// other installed. The engine's settings (~/.config/pods) are never touched.
+// The same paths as install-local.sh: either removes what the other
+// installed. The engine's settings (~/.config/pods) are never touched.
 //
-// No Shell or GTK import: prefs.js uses it, and so does tools/test-install.js.
+// Also a module: imported, it runs nothing and exports what the command line
+// uses (the extension's tools/test-model.js checks it that way).
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
+import System from 'system';
 
-import {BUS_NAME} from './engine.js';
+// The release this script installs: make-release.sh prints the entry of each
+// architecture.
+export const RELEASE = {
+    version: '0.1.0',
+    assets: {
+        x86_64: {
+            url: 'https://github.com/d101c/pods/releases/download/engine-0.1.0/pods-engine-0.1.0-x86_64.tar.gz',
+            size: 3961875,
+            sha256: '5655c4ca2867030e52ded338e60ff994786fc2d5640e00bd5420b4f94f92bfdb',
+        },
+    },
+};
 
+const BUS_NAME = 'io.github.d101c.Pods';
 export const UNIT = 'pods-engine.service';
 const BUS_FILE = `${BUS_NAME}.service`;
 const BINARIES = ['podsd', 'podsctl'];
@@ -41,7 +57,7 @@ const MACHINES = {62: 'x86_64', 183: 'aarch64'};
 
 export class InstallError extends Error {
     // code: 'unsupported', 'download', 'checksum', 'archive', 'files',
-    // 'start', 'cancelled'
+    // 'start'
     constructor(code, message) {
         super(message);
         this.code = code;
@@ -79,10 +95,9 @@ export function machine() {
     }
 }
 
-// engine-release.json: {version, assets: {arch: {url, size, sha256}}}.
-export function readRelease(dir) {
-    const [, bytes] = dir.get_child('engine-release.json').load_contents(null);
-    return JSON.parse(new TextDecoder().decode(bytes));
+// A release written as JSON: {version, assets: {arch: {url, size, sha256}}}.
+export function readRelease(path) {
+    return JSON.parse(new TextDecoder().decode(readFile(path)));
 }
 
 // The archive for this machine, or null when there is none (yet).
@@ -105,7 +120,7 @@ function exists(path) {
     return GLib.file_test(path, GLib.FileTest.EXISTS);
 }
 
-// The engine's program is where this installer (or install-local.sh) puts it.
+// The engine's program is where this script (or install-local.sh) puts it.
 export function isInstalled() {
     return exists(GLib.build_filenamev([paths().lib, 'podsd']));
 }
@@ -122,9 +137,9 @@ function promise(object, start, finish, ...args) {
     });
 }
 
-function busCall(name, path, iface, method, params, replyType, cancellable = null) {
+function busCall(name, path, iface, method, params, replyType) {
     return promise(Gio.DBus.session, 'call', 'call_finish', name, path, iface, method, params,
-        replyType ? new GLib.VariantType(replyType) : null, Gio.DBusCallFlags.NONE, -1, cancellable)
+        replyType ? new GLib.VariantType(replyType) : null, Gio.DBusCallFlags.NONE, -1, null)
         .then(reply => reply?.deepUnpack());
 }
 
@@ -215,12 +230,7 @@ export class EngineInstaller {
     constructor(asset, progress = () => {}) {
         this._asset = asset;
         this._progress = progress;
-        this._cancellable = new Gio.Cancellable();
         this._session = null;
-    }
-
-    cancel() {
-        this._cancellable.cancel();
     }
 
     async install() {
@@ -249,10 +259,6 @@ export class EngineInstaller {
 
             this._progress({step: 'start'});
             await this._start();
-        } catch (e) {
-            if (this._cancellable.is_cancelled())
-                throw new InstallError('cancelled', 'Cancelled');
-            throw e;
         } finally {
             try {
                 removeFile(archive);
@@ -263,10 +269,14 @@ export class EngineInstaller {
         }
     }
 
-    // Stops the engine, then removes what install() added. Resolves to
-    // whether the engine stopped (false: it runs until the session ends).
+    // Stops the engine and removes what install() added. Resolves to whether
+    // the engine stopped (false: it runs until the session ends).
     async uninstall() {
         const p = paths();
+        // The bus forgets the engine before it stops: whoever watches its name
+        // then finds that nothing can start it again.
+        removeFile(GLib.build_filenamev([p.services, BUS_FILE]));
+        await busDaemon('ReloadConfig').catch(e => console.warn(`pods: ReloadConfig: ${e.message}`));
         let stopped = true;
         if (await hasOwner(SYSTEMD).catch(() => false)) {
             await systemd('StopUnit', new GLib.Variant('(ss)', [UNIT, 'replace']), '(o)')
@@ -283,18 +293,17 @@ export class EngineInstaller {
             // Not empty (files of someone else) or already gone: leave it.
         }
         removeFile(GLib.build_filenamev([p.units, UNIT]));
-        removeFile(GLib.build_filenamev([p.services, BUS_FILE]));
         await this._reload();
         return stopped;
     }
 
     async _download(asset, dest) {
-        this._session ??= new Soup.Session({user_agent: 'pods-gnome-extension', timeout: 60});
+        this._session ??= new Soup.Session({user_agent: 'pods-engine-install', timeout: 60});
         const message = Soup.Message.new('GET', asset.url);
         let input;
         try {
             input = await promise(this._session, 'send_async', 'send_finish', message,
-                GLib.PRIORITY_DEFAULT, this._cancellable);
+                GLib.PRIORITY_DEFAULT, null);
         } catch (e) {
             throw new InstallError('download', e.message);
         }
@@ -303,7 +312,7 @@ export class EngineInstaller {
             throw new InstallError('download', `HTTP ${message.get_status()} ${message.get_reason_phrase() ?? ''}`.trim());
         }
         const output = Gio.File.new_for_path(dest).replace(null, false,
-            Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, this._cancellable);
+            Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
         const checksum = new GLib.Checksum(GLib.ChecksumType.SHA256);
         let done = 0;
         this._progress({step: 'download', done, total: asset.size});
@@ -311,7 +320,7 @@ export class EngineInstaller {
             for (;;) {
                 // eslint-disable-next-line no-await-in-loop
                 const bytes = await promise(input, 'read_bytes_async', 'read_bytes_finish',
-                    CHUNK, GLib.PRIORITY_DEFAULT, this._cancellable);
+                    CHUNK, GLib.PRIORITY_DEFAULT, null);
                 const size = bytes.get_size();
                 if (size === 0)
                     break;
@@ -320,11 +329,11 @@ export class EngineInstaller {
                 if (done > asset.size)
                     throw new InstallError('checksum', `The download is larger than ${asset.size} bytes`);
                 checksum.update(bytes.toArray());
-                output.write_bytes(bytes, this._cancellable);
+                output.write_bytes(bytes, null);
                 this._progress({step: 'download', done, total: asset.size});
             }
         } catch (e) {
-            if (e instanceof InstallError || this._cancellable.is_cancelled())
+            if (e instanceof InstallError)
                 throw e;
             throw new InstallError('download', e.message);
         } finally {
@@ -335,25 +344,18 @@ export class EngineInstaller {
     }
 
     async _extract(archive, dir) {
-        let Autoar;
-        try {
-            ({default: Autoar} = await import('gi://GnomeAutoar?version=0.1'));
-        } catch {
-            throw new InstallError('archive', 'libgnome-autoar is missing');
-        }
         GLib.mkdir_with_parents(dir, 0o700);
-        await new Promise((resolve, reject) => {
-            const extractor = new Autoar.Extractor({
-                source_file: Gio.File.new_for_path(archive),
-                output_file: Gio.File.new_for_path(dir),
-                output_is_dest: true,
-                delete_after_extraction: false,
-            });
-            extractor.connect('error', (_e, error) => reject(new InstallError('archive', error.message)));
-            extractor.connect('cancelled', () => reject(new InstallError('cancelled', 'Cancelled')));
-            extractor.connect('completed', () => resolve());
-            extractor.start_async(this._cancellable);
-        });
+        let errors;
+        let tar;
+        try {
+            tar = Gio.Subprocess.new(['tar', '-xzf', archive, '-C', dir, '--no-same-owner'],
+                Gio.SubprocessFlags.STDERR_PIPE);
+            [, errors] = await promise(tar, 'communicate_utf8_async', 'communicate_utf8_finish', null, null);
+        } catch (e) {
+            throw new InstallError('archive', e.message);
+        }
+        if (!tar.get_successful())
+            throw new InstallError('archive', errors.trim() || 'tar could not unpack the archive');
     }
 
     // The engine's files in the unpacked archive: at its root, or in its one
@@ -425,4 +427,62 @@ export class EngineInstaller {
         if (!await appeared)
             throw new InstallError('start', 'The engine did not start');
     }
+}
+
+function usage() {
+    print('usage: gjs -m install.js [--uninstall] [--release FILE]');
+}
+
+async function main(args) {
+    let release = RELEASE;
+    let uninstall = false;
+    while (args.length) {
+        const arg = args.shift();
+        if (arg === '--uninstall') {
+            uninstall = true;
+        } else if (arg === '--release' && args.length) {
+            release = readRelease(args.shift());
+        } else {
+            usage();
+            return arg === '--help' ? 0 : 2;
+        }
+    }
+
+    if (uninstall) {
+        const stopped = await new EngineInstaller(null).uninstall();
+        print(stopped ? 'The pods engine is removed. Its settings stay in ~/.config/pods.'
+            : 'The pods engine is removed; it runs until you log out. Its settings stay in ~/.config/pods.');
+        return 0;
+    }
+
+    const asset = releaseAsset(release);
+    if (!asset)
+        throw new InstallError('unsupported', `No pods engine is published for this computer (${machine() ?? 'unknown architecture'}). To build it, see engine/README.md.`);
+    const steps = {
+        download: `Downloading the pods engine ${asset.version} (${asset.arch}) from ${GLib.Uri.parse(asset.url, GLib.UriFlags.NONE).get_host()}…`,
+        verify: 'Checking the download…',
+        install: `Installing in ${paths().lib}…`,
+        start: 'Starting the engine…',
+    };
+    let last = '';
+    await new EngineInstaller(asset, ({step}) => {
+        if (step !== last && steps[step])
+            print(steps[step]);
+        last = step;
+    }).install();
+    print(`The pods engine ${asset.version} is installed and running.`);
+    return 0;
+}
+
+// Run as a program, not imported.
+if (GLib.filename_from_uri(import.meta.url)[0] === System.programPath) {
+    const loop = new GLib.MainLoop(null, false);
+    let status = 1;
+    main([...ARGV]).then(code => {
+        status = code;
+    }, e => {
+        printerr(`pods: ${e.message}`);
+    }).finally(() => loop.quit());
+    loop.run();
+    System.exit(status);
 }

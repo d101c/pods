@@ -4,8 +4,9 @@
 #
 #   extension/scripts/pack.sh [output dir]     (default: extension/dist)
 #
-# Only what the Shell runs goes in: no tools/, scripts/ or README. Nothing is
-# installed. Run shexli on the result before any upload.
+# Only what the Shell runs goes in: no tools/, scripts/ or README, and nothing
+# of the engine or of its installer. Nothing is installed. Run shexli on the
+# result before any upload.
 set -euo pipefail
 
 EXT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,10 +20,8 @@ gnome-extensions pack "$EXT" \
     --extra-source=caseCard.js \
     --extra-source=contract.js \
     --extra-source=engine.js \
-    --extra-source=engine-release.json \
     --extra-source=headView.js \
     --extra-source=icons.js \
-    --extra-source=installer.js \
     --extra-source=model.js \
     --extra-source=notify.js \
     --extra-source=osd.js \

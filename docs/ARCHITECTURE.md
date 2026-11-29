@@ -78,7 +78,9 @@ A `QuickMenuToggle` (`tile.js`) carries the battery rings, the noise control, sp
 audio and AirPods Settings. `caseCard.js` shows the card where the Shell shows its
 on-screen displays. `osd.js` and `notify.js` cover mode changes and low battery.
 `prefs.js` and `spatialPage.js` are AirPods Settings, with a live top view of the head.
-`installer.js` downloads and installs the engine when the user asks for it.
+The extension installs and starts nothing: the engine comes from
+`engine/scripts/install.js`, a command the user runs, and AirPods Settings shows that
+command while the engine is missing.
 
 ## Tests
 
