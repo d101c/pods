@@ -528,3 +528,30 @@ async fn podsctl_talks_to_the_api() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("NotSupported"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_case_on_a_cable_shows_on_the_manager() {
+    let usb = tempfile::tempdir().unwrap();
+    let rig = Rig::with(Setup {
+        usb_root: Some(usb.path().to_path_buf()),
+        ..Setup::default()
+    })
+    .await;
+    let manager = rig.proxy(MANAGER, MANAGER_IFACE).await;
+    assert!(!manager.get_property::<bool>("CaseOnCable").await.unwrap());
+
+    let case = usb.path().join("1-3");
+    std::fs::create_dir(&case).unwrap();
+    std::fs::write(case.join("idVendor"), "05ac\n").unwrap();
+    std::fs::write(case.join("product"), "AirPod Case\n").unwrap();
+    eventually("the case is seen on the cable", || async {
+        manager.get_property::<bool>("CaseOnCable").await.unwrap()
+    })
+    .await;
+
+    std::fs::remove_dir_all(&case).unwrap();
+    eventually("the case is seen leaving", || async {
+        !manager.get_property::<bool>("CaseOnCable").await.unwrap()
+    })
+    .await;
+}

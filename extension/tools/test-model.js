@@ -83,6 +83,15 @@ expect('rings', batteryItems(device()).map(i => [i.part, i.text, i.charging, i.l
 expect('rings: unknown and low',
     batteryItems(device({battery: {right: {percent: 12, charging: false}}})).map(i => [i.text, i.low, i.known]),
     [['—', false, false], ['12%', true, true], ['—', false, false]]);
+expect('rings: a closed case on a cable is charging, level unknown',
+    batteryItems(device({battery: {}, caseOnCable: true})).map(i => [i.text, i.charging, i.known, i.cable]),
+    [['—', false, false, false], ['—', false, false, false], ['Cable', true, false, true]]);
+expect('rings: the cable wins over what Bluetooth last said',
+    batteryItems(device({battery: {case: {percent: 64, charging: false}}, caseOnCable: true}))[2].spoken,
+    'Case 64% · Cable');
+expect('settings summary: case on a cable',
+    batterySummary(device({battery: {left: {percent: 82, charging: false}}, caseOnCable: true})),
+    'Left 82%    Case Cable');
 expect('rings: 19 % is coral, 20 % is not',
     [19, 20].map(p => batteryItems(device({battery: {left: {percent: p, charging: false}}}))[0].low),
     [true, false]);

@@ -445,6 +445,13 @@ expect "one earbud: subtitle and status" "$(field s14 "[d['subtitle'], d['header
 expect "one earbud: unknown levels" "$(field s14 "[[r['known'] for r in d['rings']], [r['text'] for r in d['rings']]]")" \
     '[[false, true, false], ["—", "71%", "—"]]'
 shot 10-menu-one-bud qs
+engine cable on
+expect "case on a cable: charging, level unknown" \
+    "$(field s14c "[[r['charging'] for r in d['rings']], [r['text'] for r in d['rings']]]")" \
+    '[[false, false, true], ["—", "71%", "Cable"]]'
+shot 13-menu-case-on-cable qs
+engine cable off
+expect "case off the cable: unknown again" "$(field s14d "[r['text'] for r in d['rings']]")" '["—", "71%", "—"]'
 engine charging
 expect "in the case: status" "$(field s15 "d['header']['subtitle']")" '"In case · Charging"'
 expect "in the case: green rings" "$(field s15 "[[r['charging'] for r in d['rings']], [r['text'] for r in d['rings']]]")" \

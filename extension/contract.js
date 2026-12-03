@@ -35,6 +35,8 @@ export default `<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspe
     <property name="EngineVersion" type="s" access="read"/>
     <!-- Name of another AAP client seen on the AirPods (podctl, EarPort…), or "". -->
     <property name="Conflict" type="s" access="read"/>
+    <!-- True while a charging case is plugged into this computer with a USB cable. -->
+    <property name="CaseOnCable" type="b" access="read"/>
     <!-- M2. snapshot keys (all optional): "name" s, "model" s, "color" s, "connected" b,
          "left" y, "right" y, "case" y (percent), "leftCharging" b, "rightCharging" b,
          "caseCharging" b, "budsInCase" y (0, 1 or 2). Sent once per lid opening, then again

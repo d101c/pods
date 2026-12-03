@@ -63,6 +63,7 @@ async fn run() -> zbus::Result<()> {
         config,
         timing,
         proc_root: Some(PathBuf::from("/proc")),
+        usb_root: Some(PathBuf::from("/sys/bus/usb/devices")),
         request_name: true,
         renderer: Arc::new(PipeWireRenderer),
         sinks: Arc::new(PipeWireSinks::start()),

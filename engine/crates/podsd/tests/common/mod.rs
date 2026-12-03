@@ -1022,6 +1022,7 @@ pub fn fast_timing() -> Timing {
         backoff_max: Duration::from_millis(400),
         watchdog: Some(Duration::from_secs(30)),
         opening_pauses: false,
+        cable_scan: Duration::from_millis(30),
     }
 }
 
@@ -1050,6 +1051,8 @@ pub struct Setup {
     pub config: Option<&'static str>,
     /// The AirPods' PipeWire output node exists at start.
     pub sink_present: bool,
+    /// Stand-in for `/sys/bus/usb/devices`.
+    pub usb_root: Option<PathBuf>,
 }
 
 impl Default for Setup {
@@ -1062,6 +1065,7 @@ impl Default for Setup {
             keyring_locked: false,
             config: None,
             sink_present: true,
+            usb_root: None,
         }
     }
 }
@@ -1105,6 +1109,7 @@ impl Rig {
             config: Arc::new(ConfigStore::load(config_dir.path().join("config.toml"))),
             timing,
             proc_root: None,
+            usb_root: setup.usb_root,
             request_name: true,
             renderer: Arc::new(renderer.clone()),
             sinks: Arc::new(sinks.clone()),

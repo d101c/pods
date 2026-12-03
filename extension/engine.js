@@ -147,6 +147,7 @@ export class Engine {
             modelName: p.ModelName ?? '',
             firmware: p.Firmware ?? '',
             connected: p.Connected ?? false,
+            caseOnCable: this._manager.CaseOnCable ?? false,
             capabilities: p.Capabilities ?? [],
             battery,
             wearing: p.Wearing ?? ['unknown', 'unknown'],
@@ -267,8 +268,11 @@ export class Engine {
                 return;
             }
             this._manager = proxy;
-            this._managerChangedId = proxy.connect('g-properties-changed',
-                () => this._followActiveDevice());
+            this._managerChangedId = proxy.connect('g-properties-changed', (_proxy, changed) => {
+                this._followActiveDevice();
+                if (changed.lookup_value('CaseOnCable', null))
+                    this._changed();
+            });
             this._subscribeManager(proxy);
             this._followActiveDevice();
             this._changed();

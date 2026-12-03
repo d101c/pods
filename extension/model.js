@@ -80,22 +80,34 @@ export function isNoiseActive(device) {
 }
 
 // One entry per ring: left, right, case. A part the engine does not know (an
-// earbud in the closed case, say) has known = false and percent = null.
+// earbud in the closed case, say) has known = false and percent = null. A case
+// plugged into this computer is charging whether its level is known or not:
+// closed, it says nothing over Bluetooth, but the cable is there.
 export function batteryItems(device) {
     return PARTS.map(part => {
         const level = device.battery[part];
         const known = level !== undefined;
         const percent = known ? level.percent : null;
-        const charging = known && level.charging;
+        const cable = part === 'case' && !!device.caseOnCable;
+        const charging = cable || (known && level.charging);
+        let text = '—';
+        if (known)
+            text = fmt(_('%d%%'), percent);
+        else if (cable)
+            text = _('Cable');
+        const label = partLabel(part);
         return {
             part,
-            label: partLabel(part),
+            label,
             glyph: part === 'left' ? 'L' : part === 'right' ? 'R' : '',
             known,
             percent,
             charging,
+            cable,
             low: known && !charging && percent < LOW_RING_PERCENT,
-            text: known ? fmt(_('%d%%'), percent) : '—',
+            text,
+            // What a screen reader says, and the settings window shows.
+            spoken: known && cable ? `${label} ${text} · ${_('Cable')}` : `${label} ${text}`,
         };
     });
 }
@@ -156,8 +168,8 @@ export function tileSubtitle(device) {
 // "Left 82%   Right 79%   Case 64%" for the settings window.
 export function batterySummary(device) {
     return batteryItems(device)
-        .filter(item => item.known)
-        .map(item => `${item.label} ${item.text}`)
+        .filter(item => item.known || item.cable)
+        .map(item => item.spoken)
         .join('    ');
 }
 

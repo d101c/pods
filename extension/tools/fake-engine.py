@@ -38,6 +38,7 @@ then one scenario per line on standard input:
     resume               both back in the ears, media playing again
     stem                 a press and hold on the stem: next mode, source "stem"
     mode MODE [SOURCE]   NoiseMode set by someone else (source "other")
+    cable on|off         the case is plugged into this computer, or not
     battery PART PCT [charging]
     wear LEFT RIGHT      ear, out, case or unknown
     delay SECONDS        how long the AirPods take to switch modes (0.2)
@@ -174,6 +175,7 @@ class Manager(Exported):
             'ActiveDevice': '/',
             'EngineVersion': '0.0.0-fake',
             'Conflict': '',
+            'CaseOnCable': False,
         })
 
 
@@ -490,6 +492,8 @@ def scenario(line):
         battery = dict(dev.props['Battery'])
         battery[args[0]] = (int(args[1]), len(args) > 2 and args[2] == 'charging')
         dev.set(Battery=battery)
+    elif cmd == 'cable':
+        manager.set(CaseOnCable=args[0] == 'on')
     elif cmd == 'wear':
         need_active().set(Wearing=(args[0], args[1]))
     elif cmd == 'delay':
