@@ -4,6 +4,7 @@
 
 pub mod alerts;
 pub mod api;
+pub mod cable;
 pub mod case;
 mod casecard;
 pub mod config;

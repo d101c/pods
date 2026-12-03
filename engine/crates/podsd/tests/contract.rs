@@ -124,7 +124,7 @@ fn the_reader_reads_the_contract() {
     assert_eq!(dev["method SetNoiseMode"], "in mode:s");
     assert_eq!(dev["method CycleNoiseMode"], "");
     assert_eq!(dev["signal NoiseModeChanged"], "out mode:s, out source:s");
-    assert_eq!(s["io.github.d101c.Pods1.Manager"].len(), 6);
+    assert_eq!(s["io.github.d101c.Pods1.Manager"].len(), 7);
 }
 
 #[tokio::test(flavor = "multi_thread")]

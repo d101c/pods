@@ -11,6 +11,8 @@ if they belonged on the desktop.
 
 - **Battery** of the left and right earbuds and of the case, in the menu and in
   GNOME's Power panel.
+- **Case on a cable**: plug the case into the computer and its ring shows that it
+  is charging, even closed, when it says nothing over Bluetooth.
 - **Noise control**: Off, Transparency, Noise Cancellation, and Adaptive on the models
   that have it. A click on the tile switches modes, like a long press on the stem.
   The Shell's on-screen display shows the new mode.

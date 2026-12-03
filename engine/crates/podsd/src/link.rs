@@ -38,6 +38,8 @@ pub struct Timing {
     pub watchdog: Option<Duration>,
     /// Leave the measured pauses between the opening packets.
     pub opening_pauses: bool,
+    /// How often the USB devices are looked through for a charging case.
+    pub cable_scan: Duration,
 }
 
 impl Default for Timing {
@@ -47,6 +49,7 @@ impl Default for Timing {
             backoff_max: Duration::from_secs(32),
             watchdog: None,
             opening_pauses: true,
+            cable_scan: Duration::from_secs(3),
         }
     }
 }

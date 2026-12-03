@@ -44,6 +44,8 @@ pub struct EngineDeps {
     pub timing: Timing,
     /// `Some("/proc")` to look for other AAP clients.
     pub proc_root: Option<PathBuf>,
+    /// `Some("/sys/bus/usb/devices")` to notice a case on a cable.
+    pub usb_root: Option<PathBuf>,
     /// Ask for `io.github.d101c.Pods` on `session`.
     pub request_name: bool,
     /// Spatial output. Production: [`crate::PipeWireRenderer`].
@@ -129,6 +131,9 @@ impl Engine {
         tokio::spawn(engine.clone().follow_bluez());
         tokio::spawn(engine.clone().follow_media());
         tokio::spawn(engine.clone().follow_ble(deps.system));
+        if let Some(root) = deps.usb_root {
+            tokio::spawn(engine.clone().follow_cable(root));
+        }
         Ok(engine)
     }
 
@@ -185,6 +190,27 @@ impl Engine {
                     debug!("a HeadPose watcher left the bus");
                     e.ctx.watch_pose(&gone, false);
                 }
+            }
+        }
+    }
+
+    /// Keeps `Manager.CaseOnCable` true while a charging case is plugged in.
+    async fn follow_cable(self: Arc<Self>, usb_root: PathBuf) {
+        let mut tick = tokio::time::interval(self.timing.cable_scan);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tick.tick().await;
+            let root = usb_root.clone();
+            let plugged = tokio::task::spawn_blocking(move || crate::cable::scan(&root))
+                .await
+                .unwrap_or(false);
+            let changed = {
+                let mut current = self.hooks.manager_ctx.case_on_cable.lock().expect("lock");
+                std::mem::replace(&mut *current, plugged) != plugged
+            };
+            if changed {
+                info!(plugged, "charging case on a cable");
+                api::emit_manager(&self.hooks.manager, "CaseOnCable").await;
             }
         }
     }

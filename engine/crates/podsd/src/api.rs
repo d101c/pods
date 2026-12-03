@@ -49,6 +49,7 @@ pub struct ManagerCtx {
     pub devices: Mutex<Vec<OwnedObjectPath>>,
     pub active: Mutex<Option<OwnedObjectPath>>,
     pub conflict: Mutex<String>,
+    pub case_on_cable: Mutex<bool>,
 }
 
 pub struct ManagerIface {
@@ -80,6 +81,11 @@ impl ManagerIface {
     #[zbus(property)]
     fn conflict(&self) -> String {
         self.ctx.conflict.lock().expect("lock").clone()
+    }
+
+    #[zbus(property)]
+    fn case_on_cable(&self) -> bool {
+        *self.ctx.case_on_cable.lock().expect("lock")
     }
 
     /// M2.
@@ -735,6 +741,7 @@ pub async fn emit_manager(iface: &InterfaceRef<ManagerIface>, prop: &str) {
         "Devices" => m.devices_changed(e).await,
         "ActiveDevice" => m.active_device_changed(e).await,
         "Conflict" => m.conflict_changed(e).await,
+        "CaseOnCable" => m.case_on_cable_changed(e).await,
         _ => Ok(()),
     };
     if let Err(err) = r {

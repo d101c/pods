@@ -174,11 +174,11 @@ class PodsBatteryRing extends St.BoxLayout {
         this._bolt.visible = item.charging;
         this._percent.text = item.text;
         this._name.text = item.label;
-        this.opacity = item.known ? 255 : UNKNOWN_OPACITY;
+        this.opacity = item.known || item.cable ? 255 : UNKNOWN_OPACITY;
         if (item.low)
             this.add_style_class_name('pods-low');
         else
             this.remove_style_class_name('pods-low');
-        this.accessible_name = `${item.label} ${item.text}`;
+        this.accessible_name = item.spoken;
     }
 });
